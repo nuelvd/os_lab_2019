@@ -1,0 +1,26 @@
+CC      = gcc
+CFLAGS  = -Wall -Wextra -O2
+
+TARGETS = tcpclient tcpserver udpclient udpserver
+
+.PHONY: all clean tcp udp
+
+all: $(TARGETS)
+
+tcp: tcpclient tcpserver
+udp: udpclient udpserver
+
+tcpclient: tcpclient.c
+	$(CC) $(CFLAGS) -o $@ $<
+
+tcpserver: tcpserver.c
+	$(CC) $(CFLAGS) -o $@ $<
+
+udpclient: udpclient.c
+	$(CC) $(CFLAGS) -o $@ $<
+
+udpserver: udpserver.c
+	$(CC) $(CFLAGS) -o $@ $<
+
+clean:
+	rm -f $(TARGETS)
