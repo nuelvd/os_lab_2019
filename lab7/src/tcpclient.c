@@ -1,63 +1,81 @@
 #include <arpa/inet.h>
 #include <netinet/in.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 #include <sys/socket.h>
-#include <sys/types.h>
 #include <unistd.h>
+
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <vector>
 
 #define SADDR struct sockaddr
 #define SIZE sizeof(struct sockaddr_in)
 
 int main(int argc, char *argv[]) {
-  int fd;
-  int nread;
-  int bufsize;
-  char *buf;
-  struct sockaddr_in servaddr;
-
   if (argc < 4) {
-    printf("Usage: %s <IP> <PORT> <BUFSIZE>\n", argv[0]);
-    exit(1);
+    std::printf("Usage: %s <IP> <PORT> <BUFSIZE>\n", argv[0]);
+    std::exit(1);
   }
 
-  bufsize = atoi(argv[3]);
+  int port    = std::atoi(argv[2]);
+  int bufsize = std::atoi(argv[3]);
   if (bufsize <= 0) {
-    printf("BUFSIZE must be positive\n");
-    exit(1);
-  }
-  buf = malloc(bufsize);
-
-  if ((fd = socket(AF_INET, SOCK_STREAM, 0)) < 0) {
-    perror("socket creating");
-    exit(1);
+    std::printf("BUFSIZE must be positive\n");
+    std::exit(1);
   }
 
-  memset(&servaddr, 0, SIZE);
+  std::vector<char> buf(bufsize);
+  char ack[16] = {0};
+
+  struct sockaddr_in servaddr{};
   servaddr.sin_family = AF_INET;
+  servaddr.sin_port   = htons(port);
 
   if (inet_pton(AF_INET, argv[1], &servaddr.sin_addr) <= 0) {
     perror("bad address");
-    exit(1);
+    std::exit(1);
   }
 
-  servaddr.sin_port = htons(atoi(argv[2]));
+  int fd = socket(AF_INET, SOCK_STREAM, 0);
+  if (fd < 0) {
+    perror("socket creating");
+    std::exit(1);
+  }
 
   if (connect(fd, (SADDR *)&servaddr, SIZE) < 0) {
     perror("connect");
-    exit(1);
+    std::exit(1);
   }
 
+  using clock = std::chrono::steady_clock;
+
   write(1, "Input message to send\n", 22);
-  while ((nread = read(0, buf, bufsize)) > 0) {
-    if (write(fd, buf, nread) < 0) {
+
+  ssize_t nread;
+  while ((nread = read(0, buf.data(), bufsize)) > 0) {
+    auto t_start = clock::now();
+
+    if (write(fd, buf.data(), nread) < 0) {
       perror("write");
-      exit(1);
+      std::exit(1);
     }
+
+    ssize_t ack_len = read(fd, ack, sizeof(ack) - 1);
+    auto t_end = clock::now();
+
+    if (ack_len <= 0) {
+      perror("ack read");
+      std::exit(1);
+    }
+    ack[ack_len] = '\0';
+
+    auto rtt = std::chrono::duration_cast<std::chrono::nanoseconds>(t_end - t_start);
+    std::printf("[TCP client]time = %ld ns (%.3f ms)\n",
+                static_cast<long>(rtt.count()),
+                std::chrono::duration<double, std::milli>(rtt).count());
   }
 
   close(fd);
-  free(buf);
-  exit(0);
+  return 0;
 }
